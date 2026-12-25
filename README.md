@@ -4,6 +4,8 @@
 
 Powered by the live [AgentRoute v2.3.0](https://route.monis.dpdns.org) multi-rail router.
 
+**Live Interactive Demo:** [https://adityawirawan002.github.io/cross-chain-swap-widget/](https://adityawirawan002.github.io/cross-chain-swap-widget/)
+
 - **Zero dependencies** (pure ESM, Shadow DOM Web Component + Node 18+ CLI)
 - **Zero API keys, zero signup, zero KYC**
 - **100% non-custodial** — quotes and unsigned calldata builds are free; users sign directly in their own EVM (`window.ethereum`) or Solana (`window.solana`) wallet
