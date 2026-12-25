@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>@moni73/swap-widget — 10-Rail, 59-Chain Non-Custodial Swap &amp; Bridge Demo</title>
   <meta name="description" content="Live interactive demo of @moni73/swap-widget (<moni-swap-widget>): zero-dependency Web Component wrapping 10 live DEX &amp; bridge rails across 59 chains via AgentRoute." />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%233b82f6'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-family='sans-serif' font-size='18' font-weight='700' fill='%23fff'%3EM%3C/text%3E%3C/svg%3E" />
   <style>
     :root {
       --bg: #070a10;
@@ -200,8 +201,7 @@ npx @moni73/swap-widget bridge --from base --to arbitrum --token USDC --amount 1
         ? `provider=${detail?.quote?.provider || "auto"} out=${detail?.quote?.amountOut ?? detail?.quote?.toAmount ?? "ok"}`
         : (detail?.message || detail?.hash || "ok");
       lines.unshift(`[${ts}] #${widgetId} ${type}: ${summary}`);
-      logEl.textContent = lines.slice(0, 8).join("
-");
+      logEl.textContent = lines.slice(0, 8).join("\n");
     }
     for (const ev of ["moni-quote", "moni-tx-built", "moni-tx-sent", "moni-error"]) {
       document.addEventListener(ev, (e) => {
