@@ -1,0 +1,71 @@
+{
+  "name": "@moni73/swap-widget",
+  "version": "1.0.0",
+  "description": "Drop-in 10-rail, 59-chain non-custodial swap & bridge Web Component (<moni-swap-widget>) and CLI (agentroute-cli) powered by AgentRoute. Zero API keys, zero KYC.",
+  "type": "module",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./widget": "./src/widget.js",
+    "./client": "./src/client.js"
+  },
+  "bin": {
+    "agentroute-cli": "bin/agentroute-cli.mjs",
+    "swap-widget": "bin/agentroute-cli.mjs"
+  },
+  "files": [
+    "src/",
+    "bin/",
+    "demo/",
+    "README.md",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "test:offline": "SKIP_LIVE=1 node --test test/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "keywords": [
+    "swap-widget",
+    "web-component",
+    "defi",
+    "cross-chain",
+    "bridge",
+    "dex-aggregator",
+    "solana",
+    "base",
+    "arbitrum",
+    "ethereum",
+    "optimism",
+    "polygon",
+    "bsc",
+    "kyberswap",
+    "paraswap",
+    "0x",
+    "jupiter",
+    "relay",
+    "across",
+    "debridge",
+    "lifi",
+    "mayan",
+    "cowswap",
+    "non-custodial",
+    "cli",
+    "agentroute"
+  ],
+  "author": "moni73",
+  "license": "MIT",
+  "homepage": "https://route.monis.dpdns.org",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/adityawirawan002/cross-chain-swap-widget.git"
+  },
+  "bugs": {
+    "url": "https://github.com/adityawirawan002/cross-chain-swap-widget/issues"
+  }
+}

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>@moni73/swap-widget — 10-Rail, 59-Chain Non-Custodial Swap & Bridge Demo</title>
+  <style>
+    body {
+      margin: 0;
+      padding: 32px 16px;
+      background: #070a10;
+      color: #e6ecf5;
+      font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    .wrap {
+      max-width: 960px;
+      margin: 0 auto;
+    }
+    h1 { font-size: 24px; margin: 0 0 8px; }
+    p { color: #94a3b8; margin: 0 0 24px; line-height: 1.5; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 24px;
+      align-items: start;
+    }
+    .label {
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #64748b;
+      margin-bottom: 10px;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>@moni73/swap-widget</h1>
+    <p>Zero-dependency Web Component wrapping 10 live DEX &amp; bridge rails across 59 chains via <code>https://route.monis.dpdns.org</code>. Non-custodial, zero API keys, zero KYC.</p>
+    <div class="grid">
+      <div>
+        <div class="label">Dark Theme — Single-Chain Swap (Base ETH → USDC)</div>
+        <moni-swap-widget theme="dark" mode="swap" default-chain="base" default-in="ETH" default-out="USDC" default-amount="0.01"></moni-swap-widget>
+      </div>
+      <div>
+        <div class="label">Light Theme — Cross-Chain Bridge (Base → Arbitrum USDC)</div>
+        <moni-swap-widget theme="light" mode="bridge" default-chain="base" default-to-chain="arbitrum" default-in="USDC" default-out="USDC" default-amount="10"></moni-swap-widget>
+      </div>
+    </div>
+  </div>
+  <script type="module" src="../src/widget.js"></script>
+</body>
+</html>
