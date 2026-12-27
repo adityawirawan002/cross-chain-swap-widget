@@ -39,12 +39,12 @@
     <p>Zero-dependency Web Component wrapping 10 live DEX &amp; bridge rails across 59 chains via <code>https://route.monis.dpdns.org</code>. Non-custodial, zero API keys, zero KYC.</p>
     <div class="grid">
       <div>
-        <div class="label">Dark Theme — Single-Chain Swap (Base ETH → USDC)</div>
-        <moni-swap-widget theme="dark" mode="swap" default-chain="base" default-in="ETH" default-out="USDC" default-amount="0.01"></moni-swap-widget>
+        <div class="label">Dark Theme — Solana Rug-Shield &amp; Base Swap Presets (v1.1.0)</div>
+        <moni-swap-widget theme="dark" preset="sol-rug-shield" show-presets="sol-rug-shield,sol-usdc-sol,base-eth-usdc"></moni-swap-widget>
       </div>
       <div>
-        <div class="label">Light Theme — Cross-Chain Bridge (Base → Arbitrum USDC)</div>
-        <moni-swap-widget theme="light" mode="bridge" default-chain="base" default-to-chain="arbitrum" default-in="USDC" default-out="USDC" default-amount="10"></moni-swap-widget>
+        <div class="label">Light Theme — Polymarket Polygon USDC.e Bridge Presets (v1.1.0)</div>
+        <moni-swap-widget theme="light" preset="polymarket-base" show-presets="polymarket-base,polymarket-arb,polymarket-sol,base-arb-usdc"></moni-swap-widget>
       </div>
     </div>
   </div>

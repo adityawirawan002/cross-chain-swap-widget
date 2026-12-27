@@ -1,26 +1,89 @@
 import {
   DEFAULT_API_BASE,
+  SWAP_WIDGET_PRESETS,
+  resolveSwapWidgetPreset,
   AgentRouteClient,
   formatProtocolLabel,
   formatFeeSummary,
   extractEvmTransactions,
 } from "./client.js";
 
+export { SWAP_WIDGET_PRESETS, resolveSwapWidgetPreset };
+
 const BaseElement = typeof HTMLElement !== "undefined" ? HTMLElement : class {};
 
+const DEFAULT_SHOW_PRESETS = Object.freeze([
+  "polymarket-base",
+  "polymarket-arb",
+  "polymarket-sol",
+  "sol-rug-shield",
+]);
+
 const BRIDGE_COMMON_TOKENS = {
-  evm: ["ETH", "USDC", "USDT", "WETH", "WBTC", "DAI"],
-  svm: ["SOL", "USDC", "USDT"],
+  evm: ["ETH", "USDC", "USDC.e", "USDT", "WETH", "WBTC", "DAI"],
+  svm: ["SOL", "USDC", "USDT", "JUP"],
   bvm: ["BTC"],
 };
 
-function escapeHtml(str) {
-  return String(str ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
+function parseShowPresetsAttr(raw, hasAttr) {
+  if (!hasAttr) return [];
+  if (raw === null || raw === undefined) return [];
+  const trimmed = String(raw).trim();
+  if (trimmed === "false" || trimmed === "0" || trimmed === "off") return [];
+  if (trimmed === "" || trimmed === "true" || trimmed === "1" || trimmed === "on") {
+    return [...DEFAULT_SHOW_PRESETS];
+  }
+  return trimmed
+    .split(",")
+    .map((k) => resolveSwapWidgetPreset(k)?.id)
+    .filter(Boolean);
+}
+
+function createEl(doc, tag, attrs = null, children = []) {
+  const node = doc.createElement(tag);
+  if (attrs) {
+    for (const [k, v] of Object.entries(attrs)) {
+      if (v === undefined || v === null || v === false) continue;
+      if (k === "className") {
+        node.className = String(v);
+      } else if (k === "textContent") {
+        node.textContent = String(v);
+      } else if (k === "value" && ("value" in node || tag === "option" || tag === "input" || tag === "select")) {
+        node.value = String(v);
+        if (tag === "input" || tag === "option") node.setAttribute("value", String(v));
+      } else if (k === "selected" && tag === "option") {
+        node.selected = Boolean(v);
+        if (v) node.setAttribute("selected", "");
+      } else if (k === "disabled") {
+        node.disabled = Boolean(v);
+        if (v) node.setAttribute("disabled", "");
+      } else if (k === "style" && typeof v === "string") {
+        node.setAttribute("style", v);
+      } else {
+        node.setAttribute(k, v === true ? "" : String(v));
+      }
+    }
+  }
+  for (const child of children) {
+    if (child === null || child === undefined || child === false) continue;
+    if (typeof child === "string" || typeof child === "number") {
+      node.appendChild(doc.createTextNode(String(child)));
+    } else {
+      node.appendChild(child);
+    }
+  }
+  return node;
+}
+
+function clearChildren(node) {
+  if (!node) return;
+  if (typeof node.replaceChildren === "function") {
+    node.replaceChildren();
+    return;
+  }
+  while (node.firstChild) {
+    node.removeChild(node.firstChild);
+  }
 }
 
 function shortenAddress(addr) {
@@ -183,6 +246,33 @@ const WIDGET_STYLES = `
 .tab.active {
   background: var(--surface-2);
   color: var(--text);
+}
+.presets-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.preset-chip {
+  appearance: none;
+  background: var(--surface);
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 5px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+.preset-chip:hover {
+  border-color: var(--border-focus);
+  color: var(--text);
+}
+.preset-chip.active {
+  background: var(--badge-bg);
+  border-color: var(--border-focus);
+  color: var(--badge-text);
 }
 .panel {
   background: var(--surface);
@@ -366,6 +456,8 @@ export class MoniSwapWidget extends BaseElement {
     return [
       "theme",
       "mode",
+      "preset",
+      "show-presets",
       "api-base",
       "default-chain",
       "default-to-chain",
@@ -381,6 +473,8 @@ export class MoniSwapWidget extends BaseElement {
     super();
     this._state = {
       mode: "swap",
+      activePreset: null,
+      showPresets: [],
       chains: [],
       bridgeChains: [],
       chain: "base",
@@ -408,29 +502,95 @@ export class MoniSwapWidget extends BaseElement {
     }
   }
 
+  get preset() {
+    if (typeof this.getAttribute === "function") {
+      const attrVal = this.getAttribute("preset");
+      if (attrVal !== null) return attrVal;
+    }
+    return this._state.activePreset || "";
+  }
+
+  set preset(val) {
+    if (val === null || val === undefined || val === "") {
+      this._state.activePreset = null;
+      if (typeof this.removeAttribute === "function") {
+        this.removeAttribute("preset");
+      }
+      return;
+    }
+    const str = String(val).trim();
+    if (typeof this.setAttribute === "function") {
+      this.setAttribute("preset", str);
+      if (!this.isConnected) {
+        this.applyPreset(str, { emit: false, scheduleQuote: false });
+      }
+    } else {
+      this.applyPreset(str, { emit: false, scheduleQuote: false });
+    }
+  }
+
   getConfig() {
+    const hasAttr = (name) =>
+      typeof this.hasAttribute === "function"
+        ? this.hasAttribute(name)
+        : typeof this.getAttribute === "function" && this.getAttribute(name) !== null;
     const attr = (name, fallback) =>
       typeof this.getAttribute === "function" && this.getAttribute(name) !== null
         ? this.getAttribute(name)
         : fallback;
+
+    const rawPreset = attr("preset", null);
+    const presetObj = resolveSwapWidgetPreset(rawPreset);
+    const rawMode = attr("mode", presetObj?.mode || "swap");
+
     return {
       theme: attr("theme", "dark"),
-      mode: attr("mode", "swap") === "bridge" ? "bridge" : "swap",
+      preset: presetObj ? presetObj.id : null,
+      showPresets: parseShowPresetsAttr(attr("show-presets", null), hasAttr("show-presets")),
+      mode: rawMode === "bridge" ? "bridge" : "swap",
       apiBase: attr("api-base", DEFAULT_API_BASE),
-      defaultChain: attr("default-chain", "base").toLowerCase(),
-      defaultToChain: attr("default-to-chain", "arbitrum").toLowerCase(),
-      defaultIn: attr("default-in", "ETH"),
-      defaultOut: attr("default-out", "USDC"),
-      defaultAmount: attr("default-amount", "0.01"),
-      slippageBps: Number(attr("slippage-bps", "50")) || 50,
-      provider: attr("provider", "auto"),
+      defaultChain: String(attr("default-chain", presetObj?.chain || "base")).toLowerCase(),
+      defaultToChain: String(attr("default-to-chain", presetObj?.toChain || "arbitrum")).toLowerCase(),
+      defaultIn: attr("default-in", presetObj?.tokenIn || "ETH"),
+      defaultOut: attr("default-out", presetObj?.tokenOut || "USDC"),
+      defaultAmount: String(attr("default-amount", presetObj?.amount || "0.01")),
+      slippageBps: Number(attr("slippage-bps", String(presetObj?.slippageBps ?? 50))) || 50,
+      provider: attr("provider", presetObj?.provider || "auto"),
     };
+  }
+
+  applyPreset(presetKey, { emit = true, scheduleQuote = true } = {}) {
+    const presetObj = resolveSwapWidgetPreset(presetKey);
+    if (!presetObj) return null;
+    this._state.activePreset = presetObj.id;
+    this._state.mode = presetObj.mode;
+    this._state.chain = presetObj.chain;
+    this._state.toChain = presetObj.toChain;
+    this._state.tokenIn = presetObj.tokenIn;
+    this._state.tokenOut = presetObj.tokenOut;
+    this._state.amount = presetObj.amount;
+    this._state.slippageBps = presetObj.slippageBps;
+    this._state.provider = presetObj.provider;
+    this._state.quote = null;
+    this._state.error = null;
+    this._state.status = null;
+    this._ensureValidSelection();
+    if (this.isConnected) {
+      this._render();
+      if (scheduleQuote) this._scheduleQuote(50);
+    }
+    if (emit) {
+      this._emit("moni-preset-change", { preset: presetObj });
+    }
+    return presetObj;
   }
 
   connectedCallback() {
     const cfg = this.getConfig();
     this._client = new AgentRouteClient({ apiBase: cfg.apiBase });
     this._state.mode = cfg.mode;
+    this._state.activePreset = cfg.preset;
+    this._state.showPresets = cfg.showPresets;
     this._state.chain = cfg.defaultChain;
     this._state.toChain = cfg.defaultToChain;
     this._state.tokenIn = cfg.defaultIn;
@@ -447,8 +607,51 @@ export class MoniSwapWidget extends BaseElement {
     if (name === "api-base") {
       this._client = new AgentRouteClient({ apiBase: newVal || DEFAULT_API_BASE });
       if (this.isConnected) this._hydrateChains();
+    } else if (name === "preset") {
+      if (newVal) {
+        this.applyPreset(newVal, { emit: Boolean(this.isConnected), scheduleQuote: Boolean(this.isConnected) });
+      } else {
+        this._state.activePreset = null;
+        if (this.isConnected) this._render();
+      }
+    } else if (name === "show-presets") {
+      const hasAttr = newVal !== null && newVal !== undefined;
+      this._state.showPresets = parseShowPresetsAttr(newVal, hasAttr);
+      if (this.isConnected) this._render();
     } else if (name === "mode" && (newVal === "swap" || newVal === "bridge")) {
       this._state.mode = newVal;
+      if (this.isConnected) {
+        this._render();
+        this._scheduleQuote(50);
+      }
+    } else if (name === "default-chain" && newVal) {
+      this._state.chain = String(newVal).toLowerCase();
+      this._ensureValidSelection();
+      if (this.isConnected) {
+        this._render();
+        this._scheduleQuote(50);
+      }
+    } else if (name === "default-to-chain" && newVal) {
+      this._state.toChain = String(newVal).toLowerCase();
+      this._ensureValidSelection();
+      if (this.isConnected) {
+        this._render();
+        this._scheduleQuote(50);
+      }
+    } else if (name === "default-in" && newVal) {
+      this._state.tokenIn = newVal;
+      if (this.isConnected) {
+        this._render();
+        this._scheduleQuote(50);
+      }
+    } else if (name === "default-out" && newVal) {
+      this._state.tokenOut = newVal;
+      if (this.isConnected) {
+        this._render();
+        this._scheduleQuote(50);
+      }
+    } else if (name === "default-amount" && newVal) {
+      this._state.amount = String(newVal);
       if (this.isConnected) {
         this._render();
         this._scheduleQuote(50);
@@ -504,7 +707,13 @@ export class MoniSwapWidget extends BaseElement {
       const set = new Set([bChain.nativeSymbol, ...base].filter(Boolean));
       return Array.from(set);
     }
-    return ["ETH", "USDC", "USDT", "WETH"];
+    if (chainKey === "solana") {
+      return ["SOL", "USDC", "USDT", "JUP"];
+    }
+    if (chainKey === "polygon") {
+      return ["POL", "USDC", "USDC.e", "USDT", "WETH", "WBTC", "DAI"];
+    }
+    return ["ETH", "USDC", "USDC.e", "USDT", "WETH"];
   }
 
   _ensureValidSelection() {
@@ -788,7 +997,11 @@ export class MoniSwapWidget extends BaseElement {
     }
   }
 
-  _buildChainOptions(selected, forBridge = false) {
+  _getDocument() {
+    return this.ownerDocument || (typeof document !== "undefined" ? document : null);
+  }
+
+  _buildChainOptionNodes(doc, selected, forBridge = false) {
     if (!forBridge) {
       const list = this._state.chains.length
         ? this._state.chains
@@ -801,12 +1014,9 @@ export class MoniSwapWidget extends BaseElement {
             { key: "bsc", name: "BNB Smart Chain" },
             { key: "solana", name: "Solana" },
           ];
-      return list
-        .map(
-          (c) =>
-            `<option value="${escapeHtml(c.key)}"${c.key === selected ? " selected" : ""}>${escapeHtml(c.name)}</option>`
-        )
-        .join("");
+      return list.map((c) =>
+        createEl(doc, "option", { value: c.key, selected: c.key === selected }, [c.name])
+      );
     }
 
     const priority = ["base", "arbitrum", "ethereum", "optimism", "polygon", "bsc", "solana", "avalanche", "zksync", "unichain", "gnosis"];
@@ -814,7 +1024,17 @@ export class MoniSwapWidget extends BaseElement {
     const ordered = [];
     const all = this._state.bridgeChains.length
       ? this._state.bridgeChains
-      : this._state.chains.map((c) => ({ name: c.key, displayName: c.name }));
+      : this._state.chains.length
+        ? this._state.chains.map((c) => ({ name: c.key, displayName: c.name }))
+        : [
+            { name: "base", displayName: "Base" },
+            { name: "arbitrum", displayName: "Arbitrum One" },
+            { name: "ethereum", displayName: "Ethereum" },
+            { name: "optimism", displayName: "Optimism" },
+            { name: "polygon", displayName: "Polygon" },
+            { name: "bsc", displayName: "BNB Smart Chain" },
+            { name: "solana", displayName: "Solana" },
+          ];
 
     for (const key of priority) {
       const found = all.find((c) => c.name === key);
@@ -829,35 +1049,43 @@ export class MoniSwapWidget extends BaseElement {
         ordered.push(c);
       }
     }
-    return ordered
-      .map(
-        (c) =>
-          `<option value="${escapeHtml(c.name)}"${c.name === selected ? " selected" : ""}>${escapeHtml(c.displayName || c.name)}</option>`
-      )
-      .join("");
+    return ordered.map((c) =>
+      createEl(doc, "option", { value: c.name, selected: c.name === selected }, [c.displayName || c.name])
+    );
   }
 
-  _buildTokenOptions(chainKey, selected) {
+  _buildTokenOptionNodes(doc, chainKey, selected) {
     const toks = this._getTokensForChain(chainKey);
     const list = toks.includes(selected) ? toks : [selected, ...toks];
-    return list
-      .map((s) => `<option value="${escapeHtml(s)}"${s === selected ? " selected" : ""}>${escapeHtml(s)}</option>`)
-      .join("");
+    return list.map((s) =>
+      createEl(doc, "option", { value: s, selected: s === selected }, [s])
+    );
   }
 
-  _renderQuoteMarkup() {
+  _buildQuoteNodes(doc) {
     const s = this._state;
+    const kv = (k, vChildren) =>
+      createEl(doc, "div", { className: "kv" }, [
+        createEl(doc, "span", { className: "kv-k" }, [k]),
+        createEl(doc, "span", { className: "kv-v" }, Array.isArray(vChildren) ? vChildren : [vChildren]),
+      ]);
+
     if (s.loadingChains) {
-      return `<div class="kv"><span class="kv-k">Status</span><span class="kv-v">Loading 59-chain registry…</span></div>`;
+      return [kv("Status", "Loading 59-chain registry…")];
     }
     if (s.loadingQuote) {
-      return `<div class="kv"><span class="kv-k">Routing</span><span class="kv-v">Comparing live liquidity…</span></div>`;
+      return [kv("Routing", "Comparing live liquidity…")];
     }
     if (s.error) {
-      return `<div class="kv"><span class="kv-k">Quote error</span><span class="kv-v" style="color:var(--bad)">${escapeHtml(s.error)}</span></div>`;
+      return [
+        createEl(doc, "div", { className: "kv" }, [
+          createEl(doc, "span", { className: "kv-k" }, ["Quote error"]),
+          createEl(doc, "span", { className: "kv-v", style: "color:var(--bad)" }, [s.error]),
+        ]),
+      ];
     }
     if (!s.quote) {
-      return `<div class="kv"><span class="kv-k">Route</span><span class="kv-v">Enter an amount to quote</span></div>`;
+      return [kv("Route", "Enter an amount to quote")];
     }
     const q = s.quote;
     const fee = formatFeeSummary(q);
@@ -875,23 +1103,24 @@ export class MoniSwapWidget extends BaseElement {
         ? `${Number(q.priceImpactPct).toFixed(2)}%`
         : null;
 
-    return `
-      <div class="kv">
-        <span class="kv-k">Best Route</span>
-        <span class="kv-v"><span class="badge">${escapeHtml(rail)}</span>${compared > 1 ? ` (${compared} compared)` : ""}</span>
-      </div>
-      ${eta ? `<div class="kv"><span class="kv-k">Est. Time</span><span class="kv-v">${escapeHtml(eta)}</span></div>` : ""}
-      ${gasStr ? `<div class="kv"><span class="kv-k">Est. Gas</span><span class="kv-v">${escapeHtml(gasStr)}</span></div>` : ""}
-      ${impact ? `<div class="kv"><span class="kv-k">Price Impact</span><span class="kv-v">${escapeHtml(impact)}</span></div>` : ""}
-      <div class="kv">
-        <span class="kv-k">Integrator Fee</span>
-        <span class="kv-v">${escapeHtml(fee.percent)}${fee.netBps && fee.netBps !== fee.bps ? ` (${fee.netBps} bps net)` : ""}${fee.verified ? " · Verified" : ""}</span>
-      </div>
-    `;
+    const nodes = [
+      kv("Best Route", [
+        createEl(doc, "span", { className: "badge" }, [rail]),
+        compared > 1 ? ` (${compared} compared)` : "",
+      ]),
+    ];
+    if (eta) nodes.push(kv("Est. Time", eta));
+    if (gasStr) nodes.push(kv("Est. Gas", gasStr));
+    if (impact) nodes.push(kv("Price Impact", impact));
+    const feeText = `${fee.percent}${fee.netBps && fee.netBps !== fee.bps ? ` (${fee.netBps} bps net)` : ""}${fee.verified ? " · Verified" : ""}`;
+    nodes.push(kv("Integrator Fee", feeText));
+    return nodes;
   }
 
   _updateQuoteDom() {
     if (!this.shadowRoot) return;
+    const doc = this._getDocument();
+    if (!doc) return;
     const outVal = this.shadowRoot.querySelector("#out-val");
     const outSub = this.shadowRoot.querySelector("#out-sub");
     const quoteBox = this.shadowRoot.querySelector("#quote-box");
@@ -911,7 +1140,10 @@ export class MoniSwapWidget extends BaseElement {
       outSub.textContent = usd ? `≈ ${usd}` : s.quote ? "Live on-chain quote" : "";
     }
     if (quoteBox) {
-      quoteBox.innerHTML = this._renderQuoteMarkup();
+      clearChildren(quoteBox);
+      for (const n of this._buildQuoteNodes(doc)) {
+        quoteBox.appendChild(n);
+      }
     }
     if (cta) {
       cta.disabled = s.loadingChains || s.loadingQuote || s.executing;
@@ -927,10 +1159,19 @@ export class MoniSwapWidget extends BaseElement {
       if (s.status) {
         statusEl.style.display = "block";
         statusEl.className = `status ${s.statusTone === "error" ? "error" : s.statusTone === "success" ? "success" : ""}`;
-        const link = s.lastTxUrl
-          ? ` · <a href="${escapeHtml(s.lastTxUrl)}" target="_blank" rel="noopener noreferrer">View Explorer</a>`
-          : "";
-        statusEl.innerHTML = `${escapeHtml(s.status)}${link}`;
+        clearChildren(statusEl);
+        statusEl.appendChild(doc.createTextNode(String(s.status)));
+        if (s.lastTxUrl) {
+          statusEl.appendChild(doc.createTextNode(" · "));
+          statusEl.appendChild(
+            createEl(
+              doc,
+              "a",
+              { href: s.lastTxUrl, target: "_blank", rel: "noopener noreferrer" },
+              ["View Explorer"]
+            )
+          );
+        }
       } else {
         statusEl.style.display = "none";
       }
@@ -939,67 +1180,186 @@ export class MoniSwapWidget extends BaseElement {
 
   _render() {
     if (!this.shadowRoot) return;
+    const doc = this._getDocument();
+    if (!doc) return;
     const s = this._state;
     const isBridge = s.mode === "bridge";
     const walletLabel = s.walletAddress ? shortenAddress(s.walletAddress) : "Connect Wallet";
 
-    this.shadowRoot.innerHTML = `
-      <style>${WIDGET_STYLES}</style>
-      <div class="card" part="card">
-        <div class="header">
-          <div>
-            <div class="brand"><span class="brand-dot"></span>AgentRoute Swap</div>
-            <div class="brand-sub">10 rails · 59 chains · Non-custodial</div>
-          </div>
-          <button type="button" id="wallet-btn" class="wallet-btn${s.walletAddress ? " connected" : ""}">
-            ${escapeHtml(walletLabel)}
-          </button>
-        </div>
+    const styleEl = createEl(doc, "style", null, [WIDGET_STYLES]);
 
-        <div class="tabs" role="tablist">
-          <button type="button" role="tab" aria-selected="${!isBridge}" class="tab${!isBridge ? " active" : ""}" data-mode="swap">Swap</button>
-          <button type="button" role="tab" aria-selected="${isBridge}" class="tab${isBridge ? " active" : ""}" data-mode="bridge">Bridge (59 Chains)</button>
-        </div>
+    const headerEl = createEl(doc, "div", { className: "header" }, [
+      createEl(doc, "div", null, [
+        createEl(doc, "div", { className: "brand" }, [
+          createEl(doc, "span", { className: "brand-dot" }),
+          "AgentRoute Swap",
+        ]),
+        createEl(doc, "div", { className: "brand-sub" }, ["10 rails · 59 chains · Non-custodial"]),
+      ]),
+      createEl(
+        doc,
+        "button",
+        {
+          type: "button",
+          id: "wallet-btn",
+          className: `wallet-btn${s.walletAddress ? " connected" : ""}`,
+        },
+        [walletLabel]
+      ),
+    ]);
 
-        <div class="panel">
-          <div class="panel-label">
-            <span>${isBridge ? "From Chain & Token" : "Pay"}</span>
-            <span>Slippage ${(s.slippageBps / 100).toFixed(2)}%</span>
-          </div>
-          <div class="row">
-            <select id="chain-in" aria-label="Origin chain">${this._buildChainOptions(s.chain, isBridge)}</select>
-            <select id="token-in" aria-label="Input token">${this._buildTokenOptions(s.chain, s.tokenIn)}</select>
-          </div>
-          <input id="amount-in" class="amount-input" type="number" step="any" min="0" inputmode="decimal" value="${escapeHtml(s.amount)}" placeholder="0.00" aria-label="Input amount" />
-        </div>
+    const tabsEl = createEl(doc, "div", { className: "tabs", role: "tablist" }, [
+      createEl(
+        doc,
+        "button",
+        {
+          type: "button",
+          role: "tab",
+          "aria-selected": String(!isBridge),
+          className: `tab${!isBridge ? " active" : ""}`,
+          "data-mode": "swap",
+        },
+        ["Swap"]
+      ),
+      createEl(
+        doc,
+        "button",
+        {
+          type: "button",
+          role: "tab",
+          "aria-selected": String(isBridge),
+          className: `tab${isBridge ? " active" : ""}`,
+          "data-mode": "bridge",
+        },
+        ["Bridge (59 Chains)"]
+      ),
+    ]);
 
-        <div class="flip-wrap">
-          <button type="button" id="flip-btn" class="flip-btn" title="Flip pair" aria-label="Flip tokens">⇅</button>
-        </div>
+    const presetsBarEl =
+      Array.isArray(s.showPresets) && s.showPresets.length > 0
+        ? createEl(
+            doc,
+            "div",
+            { className: "presets-bar", role: "group", "aria-label": "Corridor presets" },
+            s.showPresets
+              .map((key) => SWAP_WIDGET_PRESETS[key])
+              .filter(Boolean)
+              .map((p) =>
+                createEl(
+                  doc,
+                  "button",
+                  {
+                    type: "button",
+                    className: `preset-chip${s.activePreset === p.id ? " active" : ""}`,
+                    "data-preset": p.id,
+                    "aria-pressed": String(s.activePreset === p.id),
+                    title: p.description,
+                  },
+                  [p.shortLabel]
+                )
+              )
+          )
+        : null;
 
-        <div class="panel">
-          <div class="panel-label">
-            <span>${isBridge ? "To Chain & Token" : "Receive (Estimated)"}</span>
-          </div>
-          <div class="${isBridge ? "row" : "row-single"}" style="margin-bottom:8px;">
-            ${isBridge ? `<select id="chain-out" aria-label="Destination chain">${this._buildChainOptions(s.toChain, true)}</select>` : ""}
-            <select id="token-out" aria-label="Output token">${this._buildTokenOptions(isBridge ? s.toChain : s.chain, s.tokenOut)}</select>
-          </div>
-          <div id="out-val" class="output-val">—</div>
-          <div id="out-sub" class="output-sub"></div>
-        </div>
+    const fromPanelEl = createEl(doc, "div", { className: "panel" }, [
+      createEl(doc, "div", { className: "panel-label" }, [
+        createEl(doc, "span", null, [isBridge ? "From Chain & Token" : "Pay"]),
+        createEl(doc, "span", null, [`Slippage ${(s.slippageBps / 100).toFixed(2)}%`]),
+      ]),
+      createEl(doc, "div", { className: "row" }, [
+        createEl(
+          doc,
+          "select",
+          { id: "chain-in", "aria-label": "Origin chain" },
+          this._buildChainOptionNodes(doc, s.chain, isBridge)
+        ),
+        createEl(
+          doc,
+          "select",
+          { id: "token-in", "aria-label": "Input token" },
+          this._buildTokenOptionNodes(doc, s.chain, s.tokenIn)
+        ),
+      ]),
+      createEl(doc, "input", {
+        id: "amount-in",
+        className: "amount-input",
+        type: "number",
+        step: "any",
+        min: "0",
+        inputmode: "decimal",
+        value: s.amount,
+        placeholder: "0.00",
+        "aria-label": "Input amount",
+      }),
+    ]);
 
-        <div id="quote-box" class="quote-box">${this._renderQuoteMarkup()}</div>
+    const flipWrapEl = createEl(doc, "div", { className: "flip-wrap" }, [
+      createEl(
+        doc,
+        "button",
+        { type: "button", id: "flip-btn", className: "flip-btn", title: "Flip pair", "aria-label": "Flip tokens" },
+        ["⇅"]
+      ),
+    ]);
 
-        <button type="button" id="cta-btn" class="cta">Connect Wallet</button>
-        <div id="status-box" class="status" style="display:none;"></div>
+    const toRowChildren = [];
+    if (isBridge) {
+      toRowChildren.push(
+        createEl(
+          doc,
+          "select",
+          { id: "chain-out", "aria-label": "Destination chain" },
+          this._buildChainOptionNodes(doc, s.toChain, true)
+        )
+      );
+    }
+    toRowChildren.push(
+      createEl(
+        doc,
+        "select",
+        { id: "token-out", "aria-label": "Output token" },
+        this._buildTokenOptionNodes(doc, isBridge ? s.toChain : s.chain, s.tokenOut)
+      )
+    );
 
-        <div class="fee-note">
-          <span>Fee: 20–40 bps net on-chain only when signed. Quotes free.</span>
-          <a href="${escapeHtml(this._client.apiBase)}" target="_blank" rel="noopener noreferrer">AgentRoute</a>
-        </div>
-      </div>
-    `;
+    const toPanelEl = createEl(doc, "div", { className: "panel" }, [
+      createEl(doc, "div", { className: "panel-label" }, [
+        createEl(doc, "span", null, [isBridge ? "To Chain & Token" : "Receive (Estimated)"]),
+      ]),
+      createEl(doc, "div", { className: isBridge ? "row" : "row-single", style: "margin-bottom:8px;" }, toRowChildren),
+      createEl(doc, "div", { id: "out-val", className: "output-val" }, ["—"]),
+      createEl(doc, "div", { id: "out-sub", className: "output-sub" }),
+    ]);
+
+    const quoteBoxEl = createEl(doc, "div", { id: "quote-box", className: "quote-box" }, this._buildQuoteNodes(doc));
+    const ctaBtnEl = createEl(doc, "button", { type: "button", id: "cta-btn", className: "cta" }, ["Connect Wallet"]);
+    const statusBoxEl = createEl(doc, "div", { id: "status-box", className: "status", style: "display:none;" });
+    const feeNoteEl = createEl(doc, "div", { className: "fee-note" }, [
+      createEl(doc, "span", null, ["Fee: 20–40 bps net on-chain only when signed. Quotes free."]),
+      createEl(
+        doc,
+        "a",
+        { href: this._client.apiBase, target: "_blank", rel: "noopener noreferrer" },
+        ["AgentRoute"]
+      ),
+    ]);
+
+    const cardEl = createEl(doc, "div", { className: "card", part: "card" }, [
+      headerEl,
+      tabsEl,
+      presetsBarEl,
+      fromPanelEl,
+      flipWrapEl,
+      toPanelEl,
+      quoteBoxEl,
+      ctaBtnEl,
+      statusBoxEl,
+      feeNoteEl,
+    ]);
+
+    clearChildren(this.shadowRoot);
+    this.shadowRoot.appendChild(styleEl);
+    this.shadowRoot.appendChild(cardEl);
 
     this._bindEvents();
     this._updateQuoteDom();
@@ -1013,6 +1373,7 @@ export class MoniSwapWidget extends BaseElement {
       btn.addEventListener("click", () => {
         const nextMode = btn.getAttribute("data-mode");
         if (nextMode && nextMode !== this._state.mode) {
+          this._state.activePreset = null;
           this._state.mode = nextMode;
           this._state.quote = null;
           this._state.error = null;
@@ -1029,6 +1390,15 @@ export class MoniSwapWidget extends BaseElement {
           this._ensureValidSelection();
           this._render();
           this._scheduleQuote(50);
+        }
+      });
+    });
+
+    root.querySelectorAll(".preset-chip").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        const presetKey = chip.getAttribute("data-preset");
+        if (presetKey) {
+          this.applyPreset(presetKey);
         }
       });
     });

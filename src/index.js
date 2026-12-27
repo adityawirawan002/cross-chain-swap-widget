@@ -1,6 +1,8 @@
 export {
   DEFAULT_API_BASE,
   PROTOCOL_LABELS,
+  SWAP_WIDGET_PRESETS,
+  resolveSwapWidgetPreset,
   AgentRouteClient,
   AgentRouteError,
   formatProtocolLabel,

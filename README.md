@@ -6,7 +6,8 @@ Powered by the live [AgentRoute v2.3.0](https://route.monis.dpdns.org) multi-rai
 
 **Live Interactive Demo:** [https://adityawirawan002.github.io/cross-chain-swap-widget/](https://adityawirawan002.github.io/cross-chain-swap-widget/)
 
-- **Zero dependencies** (pure ESM, Shadow DOM Web Component + Node 18+ CLI)
+- **Zero dependencies & `innerHTML`-free pure DOM** (pure ESM, Shadow DOM Web Component + Node 18+ CLI)
+- **One-attribute Polymarket & Popular Corridor Presets (`v1.1.0`)** — `preset="polymarket-base"`, `preset="polymarket-arb"`, `preset="polymarket-sol"`, `preset="sol-rug-shield"`, plus built-in `show-presets` switcher bar & exported `SWAP_WIDGET_PRESETS`
 - **Zero API keys, zero signup, zero KYC**
 - **100% non-custodial** — quotes and unsigned calldata builds are free; users sign directly in their own EVM (`window.ethereum`) or Solana (`window.solana`) wallet
 - **10 live liquidity rails across 59 chains:**
@@ -22,9 +23,37 @@ Powered by the live [AgentRoute v2.3.0](https://route.monis.dpdns.org) multi-rai
 Drop into any static HTML page, docs site, or dApp — no bundler required:
 
 ```html
-<script type="module" src="https://unpkg.com/@moni73/swap-widget@1.0.0/src/widget.js"></script>
+<script type="module" src="https://unpkg.com/@moni73/swap-widget@1.1.0/src/widget.js"></script>
 <moni-swap-widget theme="dark" default-chain="base" default-in="ETH" default-out="USDC" default-amount="0.01"></moni-swap-widget>
 ```
+
+### Polymarket Polygon USDC.e Bridge & Corridor Presets (`v1.1.0`)
+
+```html
+<!-- 1-attribute Polymarket Base USDC -> Polygon USDC.e bridge with one-click preset switcher -->
+<moni-swap-widget
+  theme="dark"
+  preset="polymarket-base"
+  show-presets
+></moni-swap-widget>
+
+<!-- Override any field on top of a preset -->
+<moni-swap-widget
+  theme="light"
+  preset="polymarket-sol"
+  default-amount="100"
+></moni-swap-widget>
+```
+
+| Preset ID | Mode | Corridor | Default Pair | Default Amount |
+|---|---|---|---|---|
+| `polymarket-base` | `bridge` | Base → Polygon | `USDC` → `USDC.e` | `25` |
+| `polymarket-arb` | `bridge` | Arbitrum → Polygon | `USDC` → `USDC.e` | `25` |
+| `polymarket-sol` | `bridge` | Solana → Polygon | `USDC` → `USDC.e` | `25` |
+| `sol-rug-shield` | `swap` | Solana (Jupiter Ultra V2) | `USDC` → `JUP` | `10` |
+| `sol-usdc-sol` | `swap` | Solana (Jupiter Ultra V2) | `USDC` → `SOL` | `25` |
+| `base-eth-usdc` | `swap` | Base | `ETH` → `USDC` | `0.01` |
+| `base-arb-usdc` | `bridge` | Base → Arbitrum | `USDC` → `USDC` | `25` |
 
 ### Light Theme + Cross-Chain Bridge Mode
 
@@ -78,6 +107,8 @@ export function SwapCard() {
 |---|---|---|
 | `theme` | `dark` | `dark` or `light` |
 | `mode` | `swap` | `swap` (7 core DEX chains) or `bridge` (59 cross-chain networks) |
+| `preset` | *(none)* | Apply a corridor preset (`polymarket-base`, `polymarket-arb`, `polymarket-sol`, `sol-rug-shield`, `sol-usdc-sol`, `base-eth-usdc`, `base-arb-usdc`). Explicit attributes override preset values. Also readable/writable as `element.preset` and `element.applyPreset(id)`. |
+| `show-presets` | *(off)* | Render one-click preset buttons inside the widget. Empty / `true` shows the 4 flagship corridors, or pass a comma-separated list (e.g. `show-presets="polymarket-base,polymarket-arb,sol-rug-shield"`). |
 | `api-base` | `https://route.monis.dpdns.org` | AgentRoute API base URL |
 | `default-chain` | `base` | Initial chain (or origin chain in bridge mode) |
 | `default-to-chain` | `arbitrum` | Destination chain in bridge mode |
@@ -89,6 +120,7 @@ export function SwapCard() {
 
 **Custom DOM Events (`bubbles: true, composed: true`):**
 - `moni-quote` — fired when a fresh live quote arrives (`event.detail.quote`)
+- `moni-preset-change` — fired when a corridor preset is applied (`event.detail.preset`)
 - `moni-tx-built` — fired when unsigned calldata / transaction is built (`event.detail.built`)
 - `moni-tx-sent` — fired when the user's wallet broadcasts a tx (`event.detail.hash`, `event.detail.explorerUrl`)
 - `moni-error` — fired on API or wallet errors (`event.detail.message`)
@@ -105,6 +137,12 @@ npx @moni73/swap-widget chains
 
 # List all 59 supported cross-chain bridge networks
 npx @moni73/swap-widget chains --bridge
+
+# List built-in Polymarket & popular corridor presets
+npx @moni73/swap-widget presets
+
+# Bridge Base USDC -> Polygon USDC.e for Polymarket via preset
+npx @moni73/swap-widget bridge --preset polymarket-base --amount 25
 
 # Best live single-chain swap quote (Base: ETH -> USDC)
 npx @moni73/swap-widget quote --chain base --in ETH --out USDC --amount 0.01
@@ -136,7 +174,10 @@ Append `--json` to any command for clean machine-readable JSON output.
 ## JavaScript / ESM Client SDK
 
 ```js
-import { AgentRouteClient } from "@moni73/swap-widget/client";
+import { AgentRouteClient, SWAP_WIDGET_PRESETS, resolveSwapWidgetPreset } from "@moni73/swap-widget/client";
+
+console.log(Object.keys(SWAP_WIDGET_PRESETS));
+console.log(resolveSwapWidgetPreset("polymarket-base"));
 
 const client = new AgentRouteClient();
 const quote = await client.quote({
@@ -189,6 +230,15 @@ A transparent, protocol-native integrator fee (**20–40 bps net**) is embedded 
 | Jupiter Ultra V2 (Solana) | `50 bps` (`0.50%`) | `40 bps` | On-chain Jupiter Referral PDA (`80/20` split with Jupiter) |
 
 AgentRoute never holds private keys, never custodies funds, and never broadcasts transactions without explicit user wallet signatures.
+
+---
+
+## Moni Non-Custodial DeFi & Prediction Ecosystem
+
+- [`@moni73/sharp-poly-cli@1.4.1`](https://www.npmjs.com/package/@moni73/sharp-poly-cli) — Polymarket whale clusters, UMA OracleWatch, Perps & non-custodial CLOB V2 CLI ([Live Perps](https://sharp.monis.dpdns.org/perps))
+- [`@moni73/defi-agent-tools@1.3.0`](https://www.npmjs.com/package/@moni73/defi-agent-tools) — 13-tool zero-dep ESM/TS AI-agent DeFi & prediction toolpack
+- [`@moni73/solana-rug-swap-mcp@1.0.1`](https://www.npmjs.com/package/@moni73/solana-rug-swap-mcp) — Solana SPL Rug-Shield token safety audit & Jupiter Ultra V2 MCP server ([Live Swap Terminal](https://swap.monis.dpdns.org/))
+- [AgentRoute Base → Polygon Bridge](https://route.monis.dpdns.org/bridge/base-to-polygon) — Dedicated Polymarket Polygon USDC.e bridge rail
 
 ## License
 

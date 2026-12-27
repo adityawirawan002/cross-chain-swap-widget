@@ -3,22 +3,22 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>@moni73/swap-widget — 10-Rail, 59-Chain Non-Custodial Swap &amp; Bridge Demo</title>
-  <meta name="description" content="Live interactive demo of @moni73/swap-widget (<moni-swap-widget>): zero-dependency Web Component wrapping 10 live DEX &amp; bridge rails across 59 chains via AgentRoute." />
+  <title>@moni73/swap-widget v1.1.0 — 10-Rail, 59-Chain Non-Custodial Swap, Bridge &amp; Polymarket Presets</title>
+  <meta name="description" content="Live interactive demo of @moni73/swap-widget v1.1.0 (<moni-swap-widget>): zero-dependency, innerHTML-free Web Component with Polymarket Polygon USDC.e bridge presets across 59 chains via AgentRoute." />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%233b82f6'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-family='sans-serif' font-size='18' font-weight='700' fill='%23fff'%3EM%3C/text%3E%3C/svg%3E" />
   <link rel="canonical" href="https://adityawirawan002.github.io/cross-chain-swap-widget/" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Moni DeFi Suite" />
   <meta property="og:url" content="https://adityawirawan002.github.io/cross-chain-swap-widget/" />
-  <meta property="og:title" content="@moni73/swap-widget — 10-Rail, 59-Chain Non-Custodial Swap &amp; Bridge Demo" />
-  <meta property="og:description" content="Live interactive demo of @moni73/swap-widget (&lt;moni-swap-widget&gt;): zero-dependency Web Component wrapping 10 live DEX &amp; bridge rails across 59 chains via AgentRoute." />
+  <meta property="og:title" content="@moni73/swap-widget v1.1.0 — 10-Rail, 59-Chain Non-Custodial Swap, Bridge &amp; Polymarket Presets" />
+  <meta property="og:description" content="Live interactive demo of @moni73/swap-widget v1.1.0 (&lt;moni-swap-widget&gt;): zero-dependency, innerHTML-free Web Component with Polymarket Polygon USDC.e bridge presets across 59 chains via AgentRoute." />
   <meta property="og:image" content="https://route.monis.dpdns.org/og/default.svg" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta property="og:image:alt" content="AgentRoute 10-Rail, 59-Chain Non-Custodial Cross-Chain Swap and Bridge Widget" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="@moni73/swap-widget — 10-Rail, 59-Chain Non-Custodial Swap &amp; Bridge Demo" />
-  <meta name="twitter:description" content="Live interactive demo of @moni73/swap-widget (&lt;moni-swap-widget&gt;): zero-dependency Web Component wrapping 10 live DEX &amp; bridge rails across 59 chains via AgentRoute." />
+  <meta name="twitter:title" content="@moni73/swap-widget v1.1.0 — 10-Rail, 59-Chain Non-Custodial Swap, Bridge &amp; Polymarket Presets" />
+  <meta name="twitter:description" content="Live interactive demo of @moni73/swap-widget v1.1.0 (&lt;moni-swap-widget&gt;): zero-dependency, innerHTML-free Web Component with Polymarket Polygon USDC.e bridge presets across 59 chains via AgentRoute." />
   <meta name="twitter:image" content="https://route.monis.dpdns.org/og/default.svg" />
   <script type="application/ld+json">
 {
@@ -163,6 +163,55 @@
     }
     footer a { color: var(--ink); text-decoration: none; border-bottom: 1px solid #334155; }
     footer a:hover { color: var(--accent); border-color: var(--accent); }
+    .preset-strip {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin: 0 0 22px;
+      padding: 12px 14px;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+    }
+    .preset-strip-label {
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-right: 4px;
+    }
+    .preset-btn {
+      appearance: none;
+      background: #111827;
+      color: #cbd5e1;
+      border: 1px solid #253044;
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+    }
+    .preset-btn:hover,
+    .preset-btn.active {
+      border-color: var(--cyan);
+      color: #ffffff;
+      background: rgba(56, 189, 248, 0.14);
+    }
+    .ver-pill {
+      display: inline-block;
+      vertical-align: middle;
+      margin-left: 8px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      background: rgba(163, 230, 53, 0.14);
+      color: var(--accent);
+      border: 1px solid rgba(163, 230, 53, 0.35);
+    }
   
     /* Moni Ecosystem Cross-Link Footer Bar */
     #moni-pages-suite {
@@ -240,10 +289,10 @@
   <div class="wrap">
     <header>
       <div>
-        <h1>@moni73/swap-widget</h1>
+        <h1>@moni73/swap-widget <span class="ver-pill">v1.1.0</span></h1>
         <p class="sub">
-          Zero-dependency Shadow DOM Web Component (<code>&lt;moni-swap-widget&gt;</code>) wrapping 10 live DEX &amp; bridge rails across 59 chains via
-          <code>https://route.monis.dpdns.org</code>. Non-custodial, zero API keys, zero KYC.
+          Zero-dependency, <code>innerHTML</code>-free Shadow DOM Web Component (<code>&lt;moni-swap-widget&gt;</code>) wrapping 10 live DEX &amp; bridge rails across 59 chains via
+          <code>https://route.monis.dpdns.org</code> — now with 1-click <strong>Polymarket Polygon USDC.e</strong> &amp; <strong>Solana Rug-Shield</strong> corridor presets.
         </p>
       </div>
       <div class="links">
@@ -253,45 +302,49 @@
       </div>
     </header>
 
+    <div class="preset-strip" role="group" aria-label="Interactive v1.1.0 corridor presets">
+      <span class="preset-strip-label">v1.1.0 Corridor Presets:</span>
+      <button type="button" class="preset-btn active" data-target="demo-bridge" data-preset="polymarket-base">Polymarket: Base → Polygon USDC.e</button>
+      <button type="button" class="preset-btn" data-target="demo-bridge" data-preset="polymarket-arb">Polymarket: Arb → Polygon USDC.e</button>
+      <button type="button" class="preset-btn" data-target="demo-bridge" data-preset="polymarket-sol">Polymarket: Solana → Polygon USDC.e</button>
+      <button type="button" class="preset-btn" data-target="demo-swap" data-preset="sol-rug-shield">Solana Rug-Shield: USDC → JUP</button>
+      <button type="button" class="preset-btn" data-target="demo-swap" data-preset="base-eth-usdc">Base: ETH → USDC</button>
+    </div>
+
     <div class="grid">
       <div>
-        <div class="label">Dark Theme — Single-Chain Swap (Base ETH → USDC)</div>
+        <div class="label">Dark Theme — Single-Chain Swap &amp; Solana Rug-Shield Preset</div>
         <moni-swap-widget
           id="demo-swap"
           theme="dark"
-          mode="swap"
-          default-chain="base"
-          default-in="ETH"
-          default-out="USDC"
-          default-amount="0.01"
+          preset="sol-rug-shield"
+          show-presets="sol-rug-shield,sol-usdc-sol,base-eth-usdc"
         ></moni-swap-widget>
       </div>
       <div>
-        <div class="label">Light Theme — Cross-Chain Bridge (Base → Arbitrum USDC)</div>
+        <div class="label">Light Theme — Polymarket Polygon USDC.e Bridge Presets</div>
         <moni-swap-widget
           id="demo-bridge"
           theme="light"
-          mode="bridge"
-          default-chain="base"
-          default-to-chain="arbitrum"
-          default-in="USDC"
-          default-out="USDC"
-          default-amount="10"
+          preset="polymarket-base"
+          show-presets="polymarket-base,polymarket-arb,polymarket-sol,base-arb-usdc"
         ></moni-swap-widget>
       </div>
     </div>
 
     <div class="section">
-      <h2>Live Widget Event Log (moni-quote / moni-tx-built / moni-error)</h2>
+      <h2>Live Widget Event Log (moni-preset-change / moni-quote / moni-tx-built / moni-error)</h2>
       <div id="event-log" class="events">Waiting for live quotes from https://route.monis.dpdns.org ...</div>
     </div>
 
     <div class="section">
-      <h2>1-Line HTML Embed &amp; CLI</h2>
-      <pre>&lt;script type="module" src="https://unpkg.com/@moni73/swap-widget/src/widget.js"&gt;&lt;/script&gt;
-&lt;moni-swap-widget theme="dark" default-chain="base" default-in="ETH" default-out="USDC" default-amount="0.01"&gt;&lt;/moni-swap-widget&gt;
+      <h2>1-Line HTML Embed (v1.1.0) &amp; CLI</h2>
+      <pre>&lt;script type="module" src="https://unpkg.com/@moni73/swap-widget@1.1.0/src/widget.js"&gt;&lt;/script&gt;
+&lt;moni-swap-widget theme="dark" preset="polymarket-base" show-presets&gt;&lt;/moni-swap-widget&gt;
 
 # Or run the zero-dep CLI directly:
+npx @moni73/swap-widget presets
+npx @moni73/swap-widget bridge --preset polymarket-base --amount 25
 npx @moni73/swap-widget quote --chain base --in ETH --out USDC --amount 0.01 --compare
 npx @moni73/swap-widget bridge --from base --to arbitrum --token USDC --amount 10</pre>
     </div>
@@ -304,6 +357,13 @@ npx @moni73/swap-widget bridge --from base --to arbitrum --token USDC --amount 1
     <div class="mps-head">
       <span class="mps-title">Moni Non-Custodial DeFi &amp; Prediction Suite</span>
       <span class="mps-sub">Zero API Keys · Zero Custody · Free Live Reads &amp; Unsigned Calldata</span>
+    </div>
+    <div class="mps-row">
+      <span class="mps-label">npm Packages</span>
+        <a href="https://www.npmjs.com/package/@moni73/swap-widget" target="_blank" rel="noopener noreferrer">@moni73/swap-widget@1.1.0</a>
+        <a href="https://www.npmjs.com/package/@moni73/sharp-poly-cli" target="_blank" rel="noopener noreferrer">@moni73/sharp-poly-cli@1.4.1</a>
+        <a href="https://www.npmjs.com/package/@moni73/defi-agent-tools" target="_blank" rel="noopener noreferrer">@moni73/defi-agent-tools@1.3.0</a>
+        <a href="https://www.npmjs.com/package/@moni73/solana-rug-swap-mcp" target="_blank" rel="noopener noreferrer">@moni73/solana-rug-swap-mcp@1.0.1</a>
     </div>
     <div class="mps-row">
       <span class="mps-label">GitHub Pages</span>
@@ -335,17 +395,29 @@ npx @moni73/swap-widget bridge --from base --to arbitrum --token USDC --amount 1
     function pushLog(type, widgetId, detail) {
       const ts = new Date().toISOString().slice(11, 19);
       const summary = type === "moni-quote"
-        ? `provider=${detail?.quote?.provider || "auto"} out=${detail?.quote?.amountOut ?? detail?.quote?.toAmount ?? "ok"}`
-        : (detail?.message || detail?.hash || "ok");
+        ? `protocol=${detail?.quote?.protocol || detail?.quote?.provider || "auto"} out=${detail?.quote?.amountOut ?? detail?.quote?.toAmount ?? "ok"}`
+        : type === "moni-preset-change"
+          ? `preset=${detail?.preset?.id || "custom"} (${detail?.preset?.label || ""})`
+          : (detail?.message || detail?.hash || "ok");
       lines.unshift(`[${ts}] #${widgetId} ${type}: ${summary}`);
       logEl.textContent = lines.slice(0, 8).join("\n");
     }
-    for (const ev of ["moni-quote", "moni-tx-built", "moni-tx-sent", "moni-error"]) {
+    for (const ev of ["moni-preset-change", "moni-quote", "moni-tx-built", "moni-tx-sent", "moni-error"]) {
       document.addEventListener(ev, (e) => {
         const id = e.target?.id || "widget";
         pushLog(ev, id, e.detail || {});
       });
     }
+    document.querySelectorAll(".preset-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const target = document.getElementById(btn.dataset.target);
+        if (target && typeof target.applyPreset === "function") {
+          target.applyPreset(btn.dataset.preset);
+        }
+        document.querySelectorAll(".preset-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+      });
+    });
   </script>
 </body>
 </html>

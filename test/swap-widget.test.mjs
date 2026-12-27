@@ -1,5 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import http from "node:http";
 import net from "node:net";
 import { execFile } from "node:child_process";
@@ -13,6 +14,8 @@ if (typeof net.setDefaultAutoSelectFamilyAttemptTimeout === "function") {
 
 import {
   DEFAULT_API_BASE,
+  SWAP_WIDGET_PRESETS,
+  resolveSwapWidgetPreset,
   AgentRouteClient,
   AgentRouteError,
   formatProtocolLabel,
@@ -183,6 +186,172 @@ describe("Unit tests (offline)", () => {
     assert.equal(cfg.defaultChain, "base");
     assert.equal(cfg.defaultIn, "ETH");
     assert.equal(cfg.defaultOut, "USDC");
+    assert.equal(cfg.preset, null);
+    assert.deepEqual(cfg.showPresets, []);
+  });
+
+  it("exports frozen Polymarket & popular corridor presets and resolves case-insensitively", () => {
+    assert.equal(Object.isFrozen(SWAP_WIDGET_PRESETS), true);
+    for (const key of ["polymarket-base", "polymarket-arb", "polymarket-sol", "sol-rug-shield"]) {
+      assert.ok(SWAP_WIDGET_PRESETS[key], `Missing preset ${key}`);
+      assert.equal(Object.isFrozen(SWAP_WIDGET_PRESETS[key]), true);
+    }
+    assert.equal(SWAP_WIDGET_PRESETS["polymarket-base"].mode, "bridge");
+    assert.equal(SWAP_WIDGET_PRESETS["polymarket-base"].chain, "base");
+    assert.equal(SWAP_WIDGET_PRESETS["polymarket-base"].toChain, "polygon");
+    assert.equal(SWAP_WIDGET_PRESETS["polymarket-base"].tokenIn, "USDC");
+    assert.equal(SWAP_WIDGET_PRESETS["polymarket-base"].tokenOut, "USDC.e");
+
+    assert.equal(SWAP_WIDGET_PRESETS["polymarket-arb"].chain, "arbitrum");
+    assert.equal(SWAP_WIDGET_PRESETS["polymarket-arb"].tokenOut, "USDC.e");
+    assert.equal(SWAP_WIDGET_PRESETS["polymarket-sol"].chain, "solana");
+    assert.equal(SWAP_WIDGET_PRESETS["polymarket-sol"].tokenOut, "USDC.e");
+    assert.equal(SWAP_WIDGET_PRESETS["sol-rug-shield"].mode, "swap");
+    assert.equal(SWAP_WIDGET_PRESETS["sol-rug-shield"].chain, "solana");
+    assert.equal(SWAP_WIDGET_PRESETS["sol-rug-shield"].tokenIn, "USDC");
+    assert.equal(SWAP_WIDGET_PRESETS["sol-rug-shield"].tokenOut, "JUP");
+
+    assert.equal(resolveSwapWidgetPreset(" POLYMARKET-BASE ")?.id, "polymarket-base");
+    assert.equal(resolveSwapWidgetPreset("unknown-corridor"), null);
+    assert.equal(resolveSwapWidgetPreset(null), null);
+  });
+
+  it("supports preset & show-presets attributes with explicit attribute overrides and pure-DOM rendering", () => {
+    assert.ok(MoniSwapWidget.observedAttributes.includes("preset"));
+    assert.ok(MoniSwapWidget.observedAttributes.includes("show-presets"));
+
+    const widgetSrc = readFileSync(path.resolve(__dirname, "../src/widget.js"), "utf8");
+    assert.equal(widgetSrc.includes("innerHTML"), false, "src/widget.js must be 100% innerHTML-free");
+
+    // Lightweight mock DOM node for pure-DOM verification in Node.js
+    function makeNode(tag) {
+      const node = {
+        tagName: tag.toUpperCase(),
+        attrs: new Map(),
+        children: [],
+        listeners: new Map(),
+        style: {},
+        className: "",
+        textContent: "",
+        value: "",
+        selected: false,
+        disabled: false,
+        get firstChild() {
+          return this.children[0] || null;
+        },
+        setAttribute(k, v) {
+          this.attrs.set(k, String(v));
+          if (k === "id") this.id = String(v);
+        },
+        getAttribute(k) {
+          return this.attrs.has(k) ? this.attrs.get(k) : null;
+        },
+        appendChild(child) {
+          this.children.push(child);
+          return child;
+        },
+        removeChild(child) {
+          const i = this.children.indexOf(child);
+          if (i >= 0) this.children.splice(i, 1);
+          return child;
+        },
+        replaceChildren(...items) {
+          this.children = [...items];
+        },
+        addEventListener(type, fn) {
+          this.listeners.set(type, fn);
+        },
+        querySelectorAll(sel) {
+          const out = [];
+          const walk = (n) => {
+            if (!n || !n.children) return;
+            for (const c of n.children) {
+              if (sel.startsWith(".") && typeof c.className === "string" && c.className.split(/\s+/).includes(sel.slice(1))) {
+                out.push(c);
+              } else if (sel.startsWith("#") && c.id === sel.slice(1)) {
+                out.push(c);
+              } else if (c.tagName && c.tagName.toLowerCase() === sel.toLowerCase()) {
+                out.push(c);
+              }
+              walk(c);
+            }
+          };
+          walk(this);
+          return out;
+        },
+        querySelector(sel) {
+          return this.querySelectorAll(sel)[0] || null;
+        },
+      };
+      return node;
+    }
+
+    const mockDoc = {
+      createElement: (tag) => makeNode(tag),
+      createTextNode: (text) => ({ nodeType: 3, textContent: String(text) }),
+    };
+
+    const attrs = new Map([
+      ["preset", "polymarket-base"],
+      ["default-amount", "100"],
+      ["show-presets", ""],
+    ]);
+    const emitted = [];
+    const widget = new MoniSwapWidget();
+    widget.ownerDocument = mockDoc;
+    widget.shadowRoot = makeNode("shadow-root");
+    widget.isConnected = true;
+    widget.hasAttribute = (k) => attrs.has(k);
+    widget.getAttribute = (k) => (attrs.has(k) ? attrs.get(k) : null);
+    widget.setAttribute = (k, v) => {
+      const prev = attrs.has(k) ? attrs.get(k) : null;
+      attrs.set(k, String(v));
+      widget.attributeChangedCallback(k, prev, String(v));
+    };
+    widget.removeAttribute = (k) => {
+      const prev = attrs.has(k) ? attrs.get(k) : null;
+      attrs.delete(k);
+      widget.attributeChangedCallback(k, prev, null);
+    };
+    widget._emit = (name, detail) => emitted.push({ name, detail });
+    widget._scheduleQuote = () => {};
+    widget._hydrateChains = () => {};
+
+    const cfg = widget.getConfig();
+    assert.equal(cfg.preset, "polymarket-base");
+    assert.equal(cfg.mode, "bridge");
+    assert.equal(cfg.defaultChain, "base");
+    assert.equal(cfg.defaultToChain, "polygon");
+    assert.equal(cfg.defaultIn, "USDC");
+    assert.equal(cfg.defaultOut, "USDC.e");
+    assert.equal(cfg.defaultAmount, "100");
+    assert.deepEqual(cfg.showPresets, ["polymarket-base", "polymarket-arb", "polymarket-sol", "sol-rug-shield"]);
+
+    widget.connectedCallback();
+    const chips = widget.shadowRoot.querySelectorAll(".preset-chip");
+    assert.equal(chips.length, 4);
+    assert.equal(chips[0].getAttribute("data-preset"), "polymarket-base");
+    assert.equal(chips[0].getAttribute("aria-pressed"), "true");
+    assert.ok(widget.shadowRoot.querySelector("#chain-out"));
+
+    // Switch preset dynamically via JS property setter
+    widget.preset = "sol-rug-shield";
+    assert.equal(widget.preset, "sol-rug-shield");
+    assert.equal(widget._state.mode, "swap");
+    assert.equal(widget._state.chain, "solana");
+    assert.equal(widget._state.tokenIn, "USDC");
+    assert.equal(widget._state.tokenOut, "JUP");
+    assert.equal(emitted.at(-1)?.name, "moni-preset-change");
+    assert.equal(emitted.at(-1)?.detail?.preset?.id, "sol-rug-shield");
+
+    // Switch via applyPreset() to polymarket-sol
+    const applied = widget.applyPreset("polymarket-sol");
+    assert.equal(applied?.id, "polymarket-sol");
+    assert.equal(widget._state.mode, "bridge");
+    assert.equal(widget._state.chain, "solana");
+    assert.equal(widget._state.toChain, "polygon");
+    assert.equal(widget._state.tokenOut, "USDC.e");
+    assert.equal(widget.applyPreset("does-not-exist"), null);
   });
 
   it("formats protocol labels and fees accurately", () => {
@@ -250,6 +419,25 @@ describe("Unit tests (offline)", () => {
       assert.ok(cliChains.includes("Base"));
       assert.ok(cliChains.includes("Solana"));
 
+      const { stdout: cliPresets } = await execFileAsync(process.execPath, [CLI_PATH, "presets", "--json"]);
+      const presetsObj = JSON.parse(cliPresets);
+      assert.equal(presetsObj.ok, true);
+      assert.equal(presetsObj.presets["polymarket-base"].tokenOut, "USDC.e");
+
+      const { stdout: cliPresetBridge } = await execFileAsync(process.execPath, [
+        CLI_PATH,
+        "bridge",
+        "--preset",
+        "polymarket-base",
+        "--api",
+        url,
+        "--json",
+      ]);
+      const presetBridgeObj = JSON.parse(cliPresetBridge);
+      assert.equal(presetBridgeObj.originChain, "base");
+      assert.equal(presetBridgeObj.destinationChain, "polygon");
+      assert.equal(presetBridgeObj.currencyOut.symbol, "USDC.e");
+
       const { stdout: cliBridge } = await execFileAsync(process.execPath, [
         CLI_PATH,
         "bridge",
@@ -311,7 +499,7 @@ describe("Live smoke tests against https://route.monis.dpdns.org", { skip: SKIP_
   });
 
   it("fetches live best Base ETH -> USDC quote and builds unsigned EVM calldata", async () => {
-    const quote = await client.quote({
+    let quote = await client.quote({
       chain: "base",
       tokenIn: "ETH",
       tokenOut: "USDC",
@@ -322,10 +510,30 @@ describe("Live smoke tests against https://route.monis.dpdns.org", { skip: SKIP_
     assert.ok(Number(quote.amountOut) > 0);
     assert.equal(quote.fee?.verified, true);
 
-    const built = await client.buildFromQuote(quote, {
-      sender: "0x9FEBfE0faE405d8A150E4734bf65B02565B28D3C",
-      slippageBps: 50,
-    });
+    let built;
+    try {
+      built = await client.buildFromQuote(quote, {
+        sender: "0x9FEBfE0faE405d8A150E4734bf65B02565B28D3C",
+        slippageBps: 50,
+      });
+    } catch (err) {
+      // Handle occasional upstream KyberSwap 429 rate-limit by falling back to ParaSwap v6.2
+      if (err instanceof AgentRouteError && err.status === 429 && quote.protocol === "kyberswap") {
+        quote = await client.quote({
+          chain: "base",
+          tokenIn: "ETH",
+          tokenOut: "USDC",
+          amountIn: "0.01",
+          provider: "paraswap",
+        });
+        built = await client.buildFromQuote(quote, {
+          sender: "0x9FEBfE0faE405d8A150E4734bf65B02565B28D3C",
+          slippageBps: 50,
+        });
+      } else {
+        throw err;
+      }
+    }
     assert.equal(built.ok, true);
     assert.equal(built.chainId, 8453);
     assert.ok(built.to && built.to.startsWith("0x"));
@@ -355,6 +563,22 @@ describe("Live smoke tests against https://route.monis.dpdns.org", { skip: SKIP_
       "arbitrum",
       "--token",
       "USDC",
+      "--amount",
+      "10",
+      "--json",
+    ]);
+    const data = JSON.parse(stdout);
+    assert.equal(data.ok, true);
+    assert.ok(Number(data.amountOut) > 9);
+    assert.equal(data.fee?.verified, true);
+  });
+
+  it("fetches live Polymarket Base -> Polygon USDC.e preset bridge quote via CLI", async () => {
+    const { stdout } = await execFileAsync(process.execPath, [
+      CLI_PATH,
+      "bridge",
+      "--preset",
+      "polymarket-base",
       "--amount",
       "10",
       "--json",

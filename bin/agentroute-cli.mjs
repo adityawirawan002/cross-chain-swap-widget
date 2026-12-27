@@ -8,13 +8,15 @@ if (typeof net.setDefaultAutoSelectFamilyAttemptTimeout === "function") {
 }
 import {
   DEFAULT_API_BASE,
+  SWAP_WIDGET_PRESETS,
+  resolveSwapWidgetPreset,
   AgentRouteClient,
   formatProtocolLabel,
   formatFeeSummary,
   extractEvmTransactions,
 } from "../src/client.js";
 
-const VERSION = "1.0.0";
+const VERSION = "1.1.0";
 
 function printHelp() {
   console.log(`agentroute-cli v${VERSION} — 10-rail, 59-chain non-custodial swap & bridge CLI
@@ -28,13 +30,16 @@ COMMANDS
   chains [--bridge] [--json]
       List the 7 core DEX swap chains (or all 59 bridge chains with --bridge).
 
+  presets [--json]
+      List built-in Polymarket Polygon USDC.e bridge & popular corridor presets.
+
   quote --chain <chain> --in <token> --out <token> --amount <num> [options]
       Get the live best swap quote across KyberSwap, ParaSwap v6.2, 0x v2, or Jupiter Ultra.
-      Options: --provider <auto|kyberswap|paraswap|0x>  --slippage <bps>  --taker <addr>  --compare  --json
+      Options: --preset <id>  --provider <auto|kyberswap|paraswap|0x>  --slippage <bps>  --taker <addr>  --compare  --json
 
   bridge --from <chain> --to <chain> --token <token> --amount <num> [options]
       Get the live best cross-chain bridge quote across Relay, Across, deBridge, LI.FI, and Mayan.
-      Options: --to-token <token>  --provider <auto|relay|across|debridge|lifi|mayan>
+      Options: --preset <id>  --to-token <token>  --provider <auto|relay|across|debridge|lifi|mayan>
                --user <addr>  --recipient <addr>  --slippage <bps>  --compare  --json
 
   build --chain <chain> --in <token> --out <token> --amount <num> --sender <addr> [options]
@@ -59,7 +64,9 @@ GLOBAL OPTIONS
 
 EXAMPLES
   npx @moni73/swap-widget chains
+  npx @moni73/swap-widget presets
   npx @moni73/swap-widget quote --chain base --in ETH --out USDC --amount 0.01
+  npx @moni73/swap-widget bridge --preset polymarket-base --amount 25
   npx @moni73/swap-widget bridge --from base --to arbitrum --token USDC --amount 10
   npx @moni73/swap-widget build --chain base --in ETH --out USDC --amount 0.01 --sender 0xYourWallet --json
 `);
@@ -146,6 +153,24 @@ export async function runCli(argv = process.argv.slice(2)) {
   const client = new AgentRouteClient({ apiBase });
   const asJson = Boolean(flags.json);
 
+  if (command === "presets") {
+    const list = Object.values(SWAP_WIDGET_PRESETS);
+    if (asJson) {
+      console.log(JSON.stringify({ ok: true, count: list.length, presets: SWAP_WIDGET_PRESETS }, null, 2));
+      return 0;
+    }
+    const rows = list.map((p) => [
+      p.id,
+      p.mode,
+      p.mode === "bridge" ? `${p.chain} -> ${p.toChain}` : p.chain,
+      `${p.tokenIn} -> ${p.tokenOut}`,
+      p.amount,
+      p.label,
+    ]);
+    console.log(renderTable(["PRESET", "MODE", "CORRIDOR", "PAIR", "AMOUNT", "LABEL"], rows));
+    return 0;
+  }
+
   if (command === "health") {
     const data = await client.health();
     if (asJson) {
@@ -218,12 +243,35 @@ export async function runCli(argv = process.argv.slice(2)) {
   }
 
   if (command === "quote") {
-    const chain = requireFlag(flags, ["chain", "c"], "--chain");
-    const tokenIn = requireFlag(flags, ["in", "token-in", "tokenIn"], "--in");
-    const tokenOut = requireFlag(flags, ["out", "token-out", "tokenOut"], "--out");
-    const amountIn = requireFlag(flags, ["amount", "amount-in", "amountIn"], "--amount");
-    const provider = typeof flags.provider === "string" ? flags.provider : "auto";
-    const slippageBps = flags.slippage ? Number(flags.slippage) : undefined;
+    const preset = typeof flags.preset === "string" ? resolveSwapWidgetPreset(flags.preset) : null;
+    if (typeof flags.preset === "string" && !preset) {
+      throw new Error(`Unknown preset: "${flags.preset}". Run "presets" to list available presets.`);
+    }
+    const chain =
+      (typeof flags.chain === "string" && flags.chain) ||
+      (typeof flags.c === "string" && flags.c) ||
+      preset?.chain ||
+      requireFlag(flags, ["chain", "c"], "--chain");
+    const tokenIn =
+      (typeof flags.in === "string" && flags.in) ||
+      (typeof flags["token-in"] === "string" && flags["token-in"]) ||
+      (typeof flags.tokenIn === "string" && flags.tokenIn) ||
+      preset?.tokenIn ||
+      requireFlag(flags, ["in", "token-in", "tokenIn"], "--in");
+    const tokenOut =
+      (typeof flags.out === "string" && flags.out) ||
+      (typeof flags["token-out"] === "string" && flags["token-out"]) ||
+      (typeof flags.tokenOut === "string" && flags.tokenOut) ||
+      preset?.tokenOut ||
+      requireFlag(flags, ["out", "token-out", "tokenOut"], "--out");
+    const amountIn =
+      (typeof flags.amount === "string" && flags.amount) ||
+      (typeof flags["amount-in"] === "string" && flags["amount-in"]) ||
+      (typeof flags.amountIn === "string" && flags.amountIn) ||
+      preset?.amount ||
+      requireFlag(flags, ["amount", "amount-in", "amountIn"], "--amount");
+    const provider = typeof flags.provider === "string" ? flags.provider : preset?.provider || "auto";
+    const slippageBps = flags.slippage ? Number(flags.slippage) : preset?.slippageBps;
     const taker = typeof flags.taker === "string" ? flags.taker : undefined;
 
     const data = flags.compare
@@ -262,19 +310,46 @@ export async function runCli(argv = process.argv.slice(2)) {
   }
 
   if (command === "bridge") {
-    const originChain = requireFlag(flags, ["from", "origin", "origin-chain", "originChain"], "--from");
-    const destinationChain = requireFlag(flags, ["to", "dest", "destination", "destination-chain", "destinationChain"], "--to");
-    const originCurrency = requireFlag(flags, ["token", "in", "origin-currency", "originCurrency"], "--token");
+    const preset = typeof flags.preset === "string" ? resolveSwapWidgetPreset(flags.preset) : null;
+    if (typeof flags.preset === "string" && !preset) {
+      throw new Error(`Unknown preset: "${flags.preset}". Run "presets" to list available presets.`);
+    }
+    const originChain =
+      (typeof flags.from === "string" && flags.from) ||
+      (typeof flags.origin === "string" && flags.origin) ||
+      (typeof flags["origin-chain"] === "string" && flags["origin-chain"]) ||
+      (typeof flags.originChain === "string" && flags.originChain) ||
+      preset?.chain ||
+      requireFlag(flags, ["from", "origin", "origin-chain", "originChain"], "--from");
+    const destinationChain =
+      (typeof flags.to === "string" && flags.to) ||
+      (typeof flags.dest === "string" && flags.dest) ||
+      (typeof flags.destination === "string" && flags.destination) ||
+      (typeof flags["destination-chain"] === "string" && flags["destination-chain"]) ||
+      (typeof flags.destinationChain === "string" && flags.destinationChain) ||
+      preset?.toChain ||
+      requireFlag(flags, ["to", "dest", "destination", "destination-chain", "destinationChain"], "--to");
+    const originCurrency =
+      (typeof flags.token === "string" && flags.token) ||
+      (typeof flags.in === "string" && flags.in) ||
+      (typeof flags["origin-currency"] === "string" && flags["origin-currency"]) ||
+      (typeof flags.originCurrency === "string" && flags.originCurrency) ||
+      preset?.tokenIn ||
+      requireFlag(flags, ["token", "in", "origin-currency", "originCurrency"], "--token");
     const destinationCurrency =
       (typeof flags["to-token"] === "string" && flags["to-token"]) ||
       (typeof flags.out === "string" && flags.out) ||
       (typeof flags.destinationCurrency === "string" && flags.destinationCurrency) ||
+      preset?.tokenOut ||
       originCurrency;
-    const amount = requireFlag(flags, ["amount"], "--amount");
-    const provider = typeof flags.provider === "string" ? flags.provider : "auto";
+    const amount =
+      (typeof flags.amount === "string" && flags.amount) ||
+      preset?.amount ||
+      requireFlag(flags, ["amount"], "--amount");
+    const provider = typeof flags.provider === "string" ? flags.provider : preset?.provider || "auto";
     const user = typeof flags.user === "string" ? flags.user : undefined;
     const recipient = typeof flags.recipient === "string" ? flags.recipient : undefined;
-    const slippageBps = flags.slippage ? Number(flags.slippage) : undefined;
+    const slippageBps = flags.slippage ? Number(flags.slippage) : preset?.slippageBps;
 
     const data = flags.compare
       ? await client.compareBridges({
