@@ -235,10 +235,11 @@ AgentRoute never holds private keys, never custodies funds, and never broadcasts
 
 ## Moni Non-Custodial DeFi & Prediction Ecosystem
 
-- [`@moni73/sharp-poly-cli@1.4.1`](https://www.npmjs.com/package/@moni73/sharp-poly-cli) — Polymarket whale clusters, UMA OracleWatch, Perps & non-custodial CLOB V2 CLI ([Live Perps](https://sharp.monis.dpdns.org/perps))
-- [`@moni73/defi-agent-tools@1.3.0`](https://www.npmjs.com/package/@moni73/defi-agent-tools) — 13-tool zero-dep ESM/TS AI-agent DeFi & prediction toolpack
-- [`@moni73/solana-rug-swap-mcp@1.0.1`](https://www.npmjs.com/package/@moni73/solana-rug-swap-mcp) — Solana SPL Rug-Shield token safety audit & Jupiter Ultra V2 MCP server ([Live Swap Terminal](https://swap.monis.dpdns.org/))
+- [`@moni73/sharp-poly-cli@1.4.2`](https://www.npmjs.com/package/@moni73/sharp-poly-cli) — Polymarket whale clusters, UMA OracleWatch, Perps & non-custodial CLOB V2 CLI ([Live Perps](https://sharp.monis.dpdns.org/perps))
+- [`@moni73/defi-agent-tools@1.3.1`](https://www.npmjs.com/package/@moni73/defi-agent-tools) — 15-tool zero-dep ESM/TS AI-agent DeFi & prediction toolpack
+- [`@moni73/solana-rug-swap-mcp@1.0.2`](https://www.npmjs.com/package/@moni73/solana-rug-swap-mcp) — Solana SPL Rug-Shield token safety audit & Jupiter Ultra V2 MCP server ([Live Swap Terminal](https://swap.monis.dpdns.org/))
 - [AgentRoute Base → Polygon Bridge](https://route.monis.dpdns.org/bridge/base-to-polygon) — Dedicated Polymarket Polygon USDC.e bridge rail
+- **Hugging Face Open Datasets (2):** [`Moni73/polymarket-whale-uma-perps-snapshot`](https://huggingface.co/datasets/Moni73/polymarket-whale-uma-perps-snapshot) · [`Moni73/solana-rug-safety-and-defi-funding-snapshot`](https://huggingface.co/datasets/Moni73/solana-rug-safety-and-defi-funding-snapshot)
 
 ## License
 
